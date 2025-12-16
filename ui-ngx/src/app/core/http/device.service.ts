@@ -28,6 +28,7 @@ import {
   DeviceCredentials,
   DeviceInfo,
   DeviceInfoQuery,
+  DevicePingResponse,
   DeviceSearchQuery,
   PublishTelemetryCommand,
   SaveDeviceParams
@@ -292,5 +293,14 @@ export class DeviceService {
         return throwError(() => err);
       })
     );
+  }
+
+  /**
+   * Ping a device to check its reachability status
+   * @param deviceId - The device UUID
+   * @returns Observable of DevicePingResponse
+   */
+  public pingDevice(deviceId: string, config?: RequestConfig): Observable<DevicePingResponse> {
+    return this.http.get<DevicePingResponse>(`/api/device/ping/${deviceId}`, defaultHttpOptionsFromConfig(config));
   }
 }

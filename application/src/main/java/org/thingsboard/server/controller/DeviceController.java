@@ -126,15 +126,13 @@ import static org.thingsboard.server.controller.ControllerConstants.UNIQUIFY_STR
 import static org.thingsboard.server.controller.ControllerConstants.UUID_WIKI_LINK;
 import static org.thingsboard.server.controller.EdgeController.EDGE_ID;
 
+import org.thingsboard.server.common.data.audit.ActionType;
 import org.thingsboard.server.common.data.device.DevicePingResponse;
-import org.thingsboard.server.common.data.id.DeviceId;
 import org.thingsboard.server.common.data.kv.TsKvEntry;
-import org.thingsboard.server.queue.util.TbCoreComponent;
-import org.thingsboard.server.service.telemetry.TelemetrySubscriptionService;
+import org.thingsboard.server.dao.timeseries.TimeseriesService;
 
 import java.text.SimpleDateFormat;
 import java.util.Date;
-import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 @RestController
@@ -149,6 +147,8 @@ public class DeviceController extends BaseController {
     private final DeviceBulkImportService deviceBulkImportService;
 
     private final TbDeviceService tbDeviceService;
+    
+    private final TimeseriesService timeseriesService;
 
     @ApiOperation(value = "Get Device (getDeviceById)",
             notes = "Fetch the Device object based on the provided Device Id. " +
@@ -826,7 +826,7 @@ public class DeviceController extends BaseController {
 @RequestMapping(value = "/api/device/ping/{deviceId}", method = RequestMethod.GET)
 @ResponseBody
 public DevicePingResponse pingDevice(
-        @ApiParam(value = "Device ID") @PathVariable("deviceId") String strDeviceId) throws ThingsboardException {
+        @Parameter(description = "Device ID") @PathVariable("deviceId") String strDeviceId) throws ThingsboardException {
     
     checkParameter("deviceId", strDeviceId);
     
@@ -865,8 +865,10 @@ public DevicePingResponse pingDevice(
             response.setMessage("Device has never been active.");
         }
         
-        logEntityAction(deviceId, device, null, ActionType.READ, 
-                       null, strDeviceId);
+        // Log the action
+        SecurityUser user = getCurrentUser();
+        logEntityActionService.logEntityAction(user.getTenantId(), deviceId, 
+                ActionType.ATTRIBUTES_READ, user, null, "lastActivityTime");
         
         return response;
         

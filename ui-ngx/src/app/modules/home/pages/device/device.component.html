@@ -53,6 +53,16 @@
     {{ 'device.connectivity.check-connectivity' | translate }}
   </button>
   <button mat-raised-button color="primary"
+          [disabled]="(isLoading$ | async) || isPinging"
+          (click)="pingDevice()"
+          [class.!hidden]="isEdit"
+          matTooltip="{{ 'device.ping-device-tooltip' | translate }}"
+          matTooltipPosition="above">
+    <mat-icon>wifi_tethering</mat-icon>
+    <span *ngIf="!isPinging">{{ 'device.ping-device' | translate }}</span>
+    <span *ngIf="isPinging">{{ 'device.pinging' | translate }}</span>
+  </button>
+  <button mat-raised-button color="primary"
           [disabled]="(isLoading$ | async)"
           (click)="onEntityAction($event, 'unassignFromEdge')"
           [class.!hidden]="isEdit || deviceScope !== 'edge'">

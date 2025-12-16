@@ -843,6 +843,14 @@ export interface ClaimResult {
   response: ClaimResponse;
 }
 
+export interface DevicePingResponse {
+  deviceId: string;
+  reachable: boolean;
+  lastSeen: number | null;
+  lastSeenFormatted: string;
+  message: string;
+}
+
 export interface PublishTelemetryCommand {
   http?: {
     http?: string;

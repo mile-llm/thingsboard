@@ -37,6 +37,9 @@ import { Subject } from 'rxjs';
 import { OtaUpdateType } from '@shared/models/ota-package.models';
 import { distinctUntilChanged } from 'rxjs/operators';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { DeviceService } from '@core/http/device.service';
+import { MatDialog } from '@angular/material/dialog';
+import { DevicePingDialogComponent } from './device-ping-dialog.component';
 
 @Component({
   selector: 'tb-device',
@@ -53,13 +56,17 @@ export class DeviceComponent extends EntityComponent<DeviceInfo> {
 
   otaUpdateType = OtaUpdateType;
 
+  isPinging = false;
+
   constructor(protected store: Store<AppState>,
               protected translate: TranslateService,
               @Inject('entity') protected entityValue: DeviceInfo,
               @Inject('entitiesTableConfig') protected entitiesTableConfigValue: EntityTableConfig<DeviceInfo>,
               public fb: UntypedFormBuilder,
               protected cd: ChangeDetectorRef,
-              private destroyRef: DestroyRef) {
+              private destroyRef: DestroyRef,
+              private deviceService: DeviceService,
+              private dialog: MatDialog) {
     super(store, fb, entityValue, entitiesTableConfigValue, cd);
   }
 
@@ -173,5 +180,42 @@ export class DeviceComponent extends EntityComponent<DeviceInfo> {
         }
       }
     }
+  }
+
+  pingDevice() {
+    if (this.entity && this.entity.id && !this.isPinging) {
+      this.isPinging = true;
+      this.deviceService.pingDevice(this.entity.id.id).subscribe({
+        next: (response) => {
+          this.isPinging = false;
+          this.openPingResultDialog(response);
+        },
+        error: (error) => {
+          this.isPinging = false;
+          this.store.dispatch(new ActionNotificationShow({
+            message: this.translate.instant('device.ping-failed', { error: error.error?.message || error.message || 'Unknown error' }),
+            type: 'error',
+            duration: 3000,
+            verticalPosition: 'bottom',
+            horizontalPosition: 'right'
+          }));
+        }
+      });
+    }
+  }
+
+  private openPingResultDialog(response) {
+    const dialogRef = this.dialog.open(DevicePingDialogComponent, {
+      disableClose: false,
+      panelClass: ['tb-dialog', 'tb-fullscreen-dialog'],
+      data: response,
+      width: '500px'
+    });
+
+    dialogRef.afterClosed().subscribe((result) => {
+      if (result === 'ping-again') {
+        this.pingDevice();
+      }
+    });
   }
 }
