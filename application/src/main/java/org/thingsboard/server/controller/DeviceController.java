@@ -128,12 +128,8 @@ import static org.thingsboard.server.controller.EdgeController.EDGE_ID;
 
 import org.thingsboard.server.common.data.audit.ActionType;
 import org.thingsboard.server.common.data.device.DevicePingResponse;
-import org.thingsboard.server.common.data.kv.TsKvEntry;
-import org.thingsboard.server.dao.timeseries.TimeseriesService;
+import org.thingsboard.server.service.device.DevicePingService;
 
-import java.text.SimpleDateFormat;
-import java.util.Date;
-import java.util.concurrent.TimeUnit;
 
 @RestController
 @TbCoreComponent
@@ -148,7 +144,7 @@ public class DeviceController extends BaseController {
 
     private final TbDeviceService tbDeviceService;
     
-    private final TimeseriesService timeseriesService;
+    private final DevicePingService devicePingService;
 
     @ApiOperation(value = "Get Device (getDeviceById)",
             notes = "Fetch the Device object based on the provided Device Id. " +
@@ -814,105 +810,37 @@ public class DeviceController extends BaseController {
         return deviceBulkImportService.processBulkImport(request, user);
     }
 
-/**
- * Ping a device to check its reachability status
- * 
- * @param strDeviceId the device ID
- * @return DevicePingResponse containing reachability status and last seen timestamp
- * @throws ThingsboardException if device not found or access denied
- */
-@ApiOperation(value = "Ping Device", notes = "Checks if a device is reachable based on its last activity timestamp")
-@PreAuthorize("hasAnyAuthority('TENANT_ADMIN', 'CUSTOMER_USER')")
-@RequestMapping(value = "/api/device/ping/{deviceId}", method = RequestMethod.GET)
-@ResponseBody
-public DevicePingResponse pingDevice(
-        @Parameter(description = "Device ID") @PathVariable("deviceId") String strDeviceId) throws ThingsboardException {
-    
-    checkParameter("deviceId", strDeviceId);
-    
-    try {
-        DeviceId deviceId = new DeviceId(toUUID(strDeviceId));
-        
-        // Check device exists and user has access
-        Device device = checkDeviceId(deviceId, Operation.READ);
-        
-        // Get the last activity timestamp from telemetry
-        Long lastActivityTime = getLastActivityTime(deviceId);
-        
-        // Determine reachability (device is reachable if last activity within 5 minutes)
-        long currentTime = System.currentTimeMillis();
-        long fiveMinutesAgo = currentTime - TimeUnit.MINUTES.toMillis(5);
-        boolean isReachable = lastActivityTime != null && lastActivityTime > fiveMinutesAgo;
-        
-        // Format the response
-        DevicePingResponse response = new DevicePingResponse();
-        response.setDeviceId(strDeviceId);
-        response.setReachable(isReachable);
-        response.setLastSeen(lastActivityTime);
-        
-        if (lastActivityTime != null) {
-            SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
-            response.setLastSeenFormatted(sdf.format(new Date(lastActivityTime)));
-            
-            long minutesAgo = TimeUnit.MILLISECONDS.toMinutes(currentTime - lastActivityTime);
-            if (isReachable) {
-                response.setMessage("Device is online. Last activity " + minutesAgo + " minute(s) ago.");
-            } else {
-                response.setMessage("Device is offline. Last activity " + minutesAgo + " minute(s) ago.");
-            }
-        } else {
-            response.setLastSeenFormatted("Never");
-            response.setMessage("Device has never been active.");
-        }
-        
-        // Log the action
-        SecurityUser user = getCurrentUser();
-        logEntityActionService.logEntityAction(user.getTenantId(), deviceId, 
-                ActionType.ATTRIBUTES_READ, user, null, "lastActivityTime");
-        
-        return response;
-        
-    } catch (Exception e) {
-        throw handleException(e);
-    }
-}
+    /**
+     * Ping a device to check its reachability status.
+     *
+     * @param strDeviceId the device ID
+     * @return DevicePingResponse containing reachability status and last seen timestamp
+     */
+    @ApiOperation(value = "Ping Device", notes = "Checks if a device is reachable based on its last activity timestamp")
+    @PreAuthorize("hasAnyAuthority('TENANT_ADMIN', 'CUSTOMER_USER')")
+    @RequestMapping(value = "/device/ping/{deviceId}", method = RequestMethod.GET)
+    @ResponseBody
+    public DevicePingResponse pingDevice(
+            @Parameter(description = "Device ID") @PathVariable("deviceId") String strDeviceId) throws ThingsboardException {
+        checkParameter(DEVICE_ID, strDeviceId);
 
-/**
- * Helper method to get the last activity time from device telemetry
- */
-private Long getLastActivityTime(DeviceId deviceId) {
-    try {
-        // Try to get lastActivityTime from device attributes
-        List<TsKvEntry> lastActivity = timeseriesService.findLatest(
-                getTenantId(), 
-                deviceId, 
-                List.of("lastActivityTime")
-        ).get();
-        
-        if (!lastActivity.isEmpty() && lastActivity.get(0).getValue() != null) {
-            return lastActivity.get(0).getLongValue().orElse(null);
+        try {
+            DeviceId deviceId = new DeviceId(toUUID(strDeviceId));
+
+            // Check device exists and user has access
+            checkDeviceId(deviceId, Operation.READ);
+
+            DevicePingResponse response = devicePingService.pingDevice(getTenantId(), deviceId);
+
+            // Log the action
+            SecurityUser user = getCurrentUser();
+            logEntityActionService.logEntityAction(user.getTenantId(), deviceId,
+                    ActionType.ATTRIBUTES_READ, user, null, "lastActivityTime");
+
+            return response;
+        } catch (Exception e) {
+            throw handleException(e);
         }
-        
-        // Fallback: get the latest telemetry timestamp from any key
-        List<TsKvEntry> latestTelemetry = timeseriesService.findAllLatest(
-                getTenantId(), 
-                deviceId
-        ).get();
-        
-        if (!latestTelemetry.isEmpty()) {
-            // Return the most recent timestamp
-            return latestTelemetry.stream()
-                    .map(TsKvEntry::getTs)
-                    .max(Long::compare)
-                    .orElse(null);
-        }
-        
-        return null;
-        
-    } catch (Exception e) {
-        log.error("Error getting last activity time for device {}", deviceId, e);
-        return null;
     }
-}
 
 }
